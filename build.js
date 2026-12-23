@@ -24,6 +24,7 @@ const MODULES = [
     'pages/cards.js',
     'pages/studentstudy.js',
     'pages/homework.js',
+    'pages/assignment.js',
     'pages/misc.js',
     'main.js'
 ];

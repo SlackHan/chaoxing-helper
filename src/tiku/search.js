@@ -123,9 +123,18 @@ function requestAiCompletion(options) {
     });
 }
 
-function searchQuestionAnswer(quItem, callback, widParam) {
+function searchQuestionAnswer(quItem, callback, widParam, options = {}) {
     const curToken = GM_getValue('tikutoken', '') || '';
     const currentWid = widParam || '';
+    const preferAiOnly = !!(options && options.preferAiOnly);
+    const overrideCourseName = (options && options.courseName) ? String(options.courseName).trim() : '';
+
+    const isSubjectiveType = (qType, qCode) => {
+        const t = String(qType || '');
+        const c = String(qCode || '');
+        return c === '4' || c === '5' || c === '6' || c === '7' || c === '8' ||
+            /简答|论述|计算|名词解释|分析|问答|主观|作文|翻译/.test(t);
+    };
 
     // 1. 尝试自定义备用题库
     function tryCustomBank() {
@@ -138,7 +147,7 @@ function searchQuestionAnswer(quItem, callback, widParam) {
         }
         const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
         if (customToken) headers['Authorization'] = customToken;
-        const courseName = getCourseName();
+        const courseName = overrideCourseName || getCourseName();
         const param = 'question=' + encodeURIComponent(quItem['question']) +
             '&type=' + quItem['typeCode'] + '&id=' + currentWid +
             '&course=' + encodeURIComponent(courseName);
@@ -176,7 +185,7 @@ function searchQuestionAnswer(quItem, callback, widParam) {
             optArr.sort();
             optionsStr = optArr.join('\n');
         }
-        const courseName = getCourseName();
+        const courseName = overrideCourseName || getCourseName();
         let promptText = '';
         if (courseName) {
             promptText += '【课程】' + courseName + '\n';
@@ -185,14 +194,18 @@ function searchQuestionAnswer(quItem, callback, widParam) {
         if (optionsStr) {
             promptText += '【选项】\n' + optionsStr + '\n';
         }
-        promptText += '请直接给出本题最终正确答案，严禁输出任何分析过程、解释、推导或多余字符。\n' +
-            '- 单选题：仅输出对应选项字母（如 A）或文本；\n' +
-            '- 多选题：仅输出所有正确选项字母组合（如 ACD）或文本；\n' +
-            '- 判断题：仅输出“正确”或“错误”；\n' +
-            '- 填空题：仅输出填空内容，多空时请用“###”分隔（如：答案一###答案二）。';
+        if (isSubjectiveType(quItem['type'], quItem['typeCode'])) {
+            promptText += '请直接给出本题条理清晰、精炼准确的纯文本参考答案（可用 1. 2. 分点换行），严禁使用 Markdown 语法符号（如 **、#、```）和任何开场白或结束语。';
+        } else {
+            promptText += '请直接给出本题最终正确答案，严禁输出任何分析过程、解释、推导或多余字符。\n' +
+                '- 单选题：仅输出对应选项字母（如 A）或文本；\n' +
+                '- 多选题：仅输出所有正确选项字母组合（如 ACD）或文本；\n' +
+                '- 判断题：仅输出“正确”或“错误”；\n' +
+                '- 填空题：仅输出填空内容，多空时请用“###”分隔（如：答案一###答案二）。';
+        }
 
         const messages = [
-            { role: 'system', content: '你是高校专业章节测试答题机器人，仅输出最简答案文本，不要任何废话。' },
+            { role: 'system', content: '你是高校专业课程答题助手，严格按题目要求直接输出最简标准答案，不要任何废话。' },
             { role: 'user', content: promptText }
         ];
 
@@ -263,6 +276,12 @@ function searchQuestionAnswer(quItem, callback, widParam) {
                 }
             });
         }
+    }
+
+    // 若启用直连 AI 模式，直接跳过公共与备用题库
+    if (preferAiOnly) {
+        tryAiBank();
+        return;
     }
 
     // 优先请求一之哥哥公共题库

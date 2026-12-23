@@ -54,9 +54,9 @@ function getCourseName() {
                     }
                 }
 
-                // 2. 尝试读取 .coursename, .main h1, h1 文本
+                // 2. 尝试读取 .coursename, .course_name, .mark_title, .main h1, h1 文本
                 if (!courseName) {
-                    const selectors = ['.coursename', '.course_name', '.main h1', 'h1'];
+                    const selectors = ['.coursename', '.course_name', '.mark_title', '.main h1', 'h1'];
                     for (const sel of selectors) {
                         const el = doc.querySelector(sel);
                         if (el) {
@@ -81,6 +81,12 @@ function getCourseName() {
     } catch (e) {
         return '';
     }
+}
+
+// 检测 HTML 片段中是否包含图片（用于标记含图题并触发安全提醒）
+function hasImageContent(html) {
+    if (!html || typeof html !== 'string') return false;
+    return /<img\b[^>]*src\s*=\s*['"][^'"]+['"][^>]*>/i.test(html);
 }
 
 // 将富文本题干中的 img 标签替换为纯文本 URL，避免标签干扰

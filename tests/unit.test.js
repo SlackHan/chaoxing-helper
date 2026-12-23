@@ -208,7 +208,8 @@ function createTestSandbox() {
         'src/core/logger.js',
         'src/ui/template.js',
         'src/tiku/search.js',
-        'src/matcher/index.js'
+        'src/matcher/index.js',
+        'src/pages/assignment.js'
     ];
 
     for (const relPath of sourceFiles) {
@@ -684,6 +685,165 @@ describe('子任务 4 零依赖白盒单元测试套件', () => {
             assert.ok(evtTypes1.includes('input') && evtTypes1.includes('change'));
             const evtTypes2 = input2.dispatchedEvents.map(e => e.type);
             assert.ok(evtTypes2.includes('input') && evtTypes2.includes('change'));
+        });
+    });
+
+    // ------------------------------------------
+    // 5. 纯决策引擎加固与独立作业适配 (resolveQuestionDecision, assignment.js)
+    // ------------------------------------------
+    describe('独立作业适配器与匹配引擎加固 (v5.2.0)', () => {
+        it('单选题修复英文首字母误判: 答案为 "A computer" 且选项 D 为 "A computer" 时绝不误选 A', () => {
+            const { ctx } = env;
+            const quu = {
+                type: '单选题',
+                typeCode: '0',
+                question: 'What is shown?',
+                options: {
+                    'A desk': { id: '1', value: 'A' },
+                    'A chair': { id: '2', value: 'B' },
+                    'A book': { id: '3', value: 'C' },
+                    'A computer': { id: '4', value: 'D' },
+                    length: 4
+                }
+            };
+            const decision = ctx.resolveQuestionDecision(quu, 'A computer');
+            assert.strictEqual(decision.matched, true);
+            assert.deepStrictEqual(Array.from(decision.selectedLetters), ['D']);
+        });
+
+        it('多选题全角字符兼容: "答案：Ａ，Ｃ、Ｄ" 应正确解析为 ["A", "C", "D"]', () => {
+            const { ctx } = env;
+            const quu = {
+                type: '多选题',
+                typeCode: '1',
+                question: '多选测试',
+                options: {
+                    '选项一': { id: '1', value: 'A' },
+                    '选项二': { id: '2', value: 'B' },
+                    '选项三': { id: '3', value: 'C' },
+                    '选项四': { id: '4', value: 'D' },
+                    length: 4
+                }
+            };
+            const decision = ctx.resolveQuestionDecision(quu, '答案：Ａ，Ｃ、Ｄ');
+            assert.strictEqual(decision.matched, true);
+            assert.deepStrictEqual(Array.from(decision.selectedLetters), ['A', 'C', 'D']);
+        });
+
+        it('主观简答题答案清洗: 应去除参考答案前缀、Markdown 符号与题库 #/###/=== 分隔符，并保留 C#/#include', () => {
+            const { ctx } = env;
+            const quu = { type: '简答题', typeCode: '4', question: '简述核心内容', options: { length: 0 } };
+            const decision = ctx.resolveQuestionDecision(quu, '参考答案：**核心要点**\n1. 实事求是\n2. 群众路线');
+            assert.strictEqual(decision.matched, true);
+            assert.strictEqual(decision.essayAnswer, '核心要点\n1. 实事求是\n2. 群众路线');
+
+            // 题库用 # 分隔多要点
+            const dHash = ctx.resolveQuestionDecision(quu, '实事求是#独立自主#群众路线');
+            assert.strictEqual(dHash.matched, true);
+            assert.strictEqual(dHash.essayAnswer, '实事求是\n独立自主\n群众路线');
+
+            // 题库用 ### 或 === 分隔
+            const dMultiHash = ctx.resolveQuestionDecision(quu, '要点一###要点二===要点三');
+            assert.strictEqual(dMultiHash.essayAnswer, '要点一\n要点二\n要点三');
+
+            // 保留合法技术词汇 C#（含紧跟中文）与 #include
+            const dTech = ctx.resolveQuestionDecision(quu, 'C#是一种面向对象语言#C++ 常用 #include 引入头文件');
+            assert.strictEqual(dTech.essayAnswer, 'C#是一种面向对象语言\nC++ 常用 #include 引入头文件');
+        });
+
+        it('独立作业题干清洗与含图题检测: 兼容 mooc2 h3.mark_name 结构与 <img> 识别', () => {
+            const { ctx } = env;
+            const rawHtml = '1. <span class="colorShallow">(单选题)</span> 开始形成了以毛泽东同志为核心的党的第一代中央领导集体的会议是( ).';
+            assert.strictEqual(
+                ctx.cleanAssignmentTitleHtml(rawHtml),
+                '开始形成了以毛泽东同志为核心的党的第一代中央领导集体的会议是( ).'
+            );
+            assert.strictEqual(ctx.hasImageContent('<p>无图文本</p>'), false);
+            assert.strictEqual(ctx.hasImageContent('<p>见下图<img src="https://p.ananas.chaoxing.com/a.png"></p>'), true);
+        });
+
+        it('UEditor 原生写入: 优先匹配 iframe src 中的 ueditorInstant 实例并调用 setContent 与 sync', () => {
+            const { ctx } = env;
+            let writtenHtml = '';
+            let syncCalled = 0;
+            const fakeWin = {
+                UE: {
+                    instants: {
+                        ueditorInstant0: {
+                            setContent(html) { writtenHtml = html; },
+                            sync() { syncCalled++; },
+                            fireEvent() { }
+                        }
+                    }
+                }
+            };
+            const fakeBlock = {
+                querySelector(sel) {
+                    if (sel.includes('iframe')) {
+                        return {
+                            id: 'ueditor_0',
+                            getAttribute(name) {
+                                return name === 'src'
+                                    ? "javascript:void(function(){window.parent.UE.instants['ueditorInstant0']._setup(document);})()"
+                                    : null;
+                            }
+                        };
+                    }
+                    return null;
+                }
+            };
+            const ok = ctx.writeEditorBlock(fakeBlock, '实事求是\n群众路线', true, fakeWin);
+            assert.strictEqual(ok, true);
+            assert.strictEqual(writtenHtml, '<p>实事求是</p><p>群众路线</p>');
+            assert.strictEqual(syncCalled, 1);
+        });
+
+        it('Mooc2 独立作业填涂: 多选题跳过已选项，覆盖模式取消多余选项，判断题精准匹配 data=true/false', () => {
+            const { ctx } = env;
+            const spanA = createMockElement('span', { class: 'choice1 num_option_dx check_answer_dx', data: 'A' }, 'A');
+            const bgA = createMockElement('div', { class: 'answerBg' });
+            const spanB = createMockElement('span', { class: 'choice1 num_option_dx check_answer_dx', data: 'B' }, 'B');
+            const bgB = createMockElement('div', { class: 'answerBg' });
+            const spanC = createMockElement('span', { class: 'choice1 num_option_dx', data: 'C' }, 'C');
+            const bgC = createMockElement('div', { class: 'answerBg' });
+
+            const multiItem = {
+                type: '多选题',
+                isLegacy: false,
+                optionDomMap: [
+                    { el: bgA, span: spanA, letter: 'A', data: 'A', text: '选项A' },
+                    { el: bgB, span: spanB, letter: 'B', data: 'B', text: '选项B' },
+                    { el: bgC, span: spanC, letter: 'C', data: 'C', text: '选项C' }
+                ]
+            };
+
+            const appliedMulti = ctx.applyAssignmentDecision(
+                multiItem,
+                { matched: true, selectedLetters: ['A', 'C'] },
+                { overwriteAnswered: true }
+            );
+            assert.strictEqual(appliedMulti, true);
+            assert.strictEqual(bgA.clicked, 0, '已选中的正确项 A 不应重复点击导致取消');
+            assert.strictEqual(bgB.clicked, 1, '覆盖模式下已选中的错误项 B 应点击取消');
+            assert.strictEqual(bgC.clicked, 1, '未选中的正确项 C 应点击选中');
+
+            // 判断题测试
+            const jSpanTrue = createMockElement('span', { class: 'choice2 num_option', data: 'true' }, 'A');
+            const jBgTrue = createMockElement('div', { class: 'answerBg' });
+            const jSpanFalse = createMockElement('span', { class: 'choice2 num_option', data: 'false' }, 'B');
+            const jBgFalse = createMockElement('div', { class: 'answerBg' });
+            const judgeItem = {
+                type: '判断题',
+                isLegacy: false,
+                optionDomMap: [
+                    { el: jBgTrue, span: jSpanTrue, letter: 'A', data: 'true', text: '对' },
+                    { el: jBgFalse, span: jSpanFalse, letter: 'B', data: 'false', text: '错' }
+                ]
+            };
+            const appliedJudge = ctx.applyAssignmentDecision(judgeItem, { matched: true, judgeValue: 'true' });
+            assert.strictEqual(appliedJudge, true);
+            assert.strictEqual(jBgTrue.clicked, 1);
+            assert.strictEqual(jBgFalse.clicked, 0);
         });
     });
 });
