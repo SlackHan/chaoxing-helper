@@ -16,7 +16,20 @@
 
 ---
 
-## 2. 超星外部协议与避坑红线（不可回退）
+## 2. 发布平台与自动同步约定
+
+- **线上分发渠道（均已绑定 `origin/main` GitHub Raw 自动定期同步）**：
+  - **GreasyFork**（`#612772`）：`https://greasyfork.org/zh-CN/scripts/612772`（同步 `chaoxing-helper.user.js`；如需推送即触发，可在 GreasyFork 后台生成 Secret 并配置 GitHub Webhook 至 `https://api.greasyfork.org/zh-CN/users/1675944-slackhan/webhook`）
+  - **ScriptCat 脚本猫**（`#9844`）：`https://scriptcat.org/zh-CN/script-show-page/9844`（同时同步 `chaoxing-helper.user.js` 与 `README.md`）
+- **发布与审核硬约束（不可回退）**：
+  1. **严禁改动标识与文件名**：不得修改 `src/meta.js` 中的 `@namespace`（`https://github.com/SlackHan/chaoxing-helper`）及输出文件名 `chaoxing-helper.user.js`，否则会中断双平台自动同步与已安装用户的自动更新。
+  2. **禁止动态远程执行代码**：严禁运行期拉取外部 JS 后用 `new Function` / `eval` 执行（GreasyFork 拒审红线）；可执行依赖必须通过白名单 CDN（如 jsDelivr）固定 commit + `#sha256=`（注意使用等号 `=` 格式）的 `@require` 引入，`cxsecret.json` 等纯数据资源可按需拉取并本地缓存。
+  3. **保持源码可审查与协议合规**：构建产物必须保持未压缩/未混淆，保留 `@icon` 为 HTTPS、`@license GPL-3.0-or-later` 以及原作者 `unrival` 的 `@original-script` / `@original-author` / `@original-license` 声明。
+  4. **发版闭环**：完成 `node build.js` 与 `npm test` 后推送 `origin/main` 即可触发双平台自动同步（改动 `README.md` 时注意其会直接同步渲染为 ScriptCat 脚本说明页）。
+
+---
+
+## 3. 超星外部协议与避坑红线（不可回退）
 
 ### 章节学习与视频/资源下载
 - **测验 iframe 注入（`src/pages/cards.js`）**：URL 必须使用大写驼峰 `&knowledgeId=`，且 `workId` 必须取自 `item['jobid'].replace('work-', '')`（不可取 `item['workid']`），违者超星服务端验签报 `无效的权限,code=2`。
