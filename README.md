@@ -10,7 +10,9 @@
 
 确保浏览器已安装 **Tampermonkey (油猴)** 或 **ScriptCat (脚本猫)**，点击下方链接直接安装：
 
-- 🔗 **[GitHub Raw 安装（推荐）](https://raw.githubusercontent.com/SlackHan/chaoxing-helper/main/chaoxing-helper.user.js)**
+- 🟢 **[GreasyFork 安装（推荐）](https://greasyfork.org/zh-CN/scripts/612772)**
+- 🐱 **[ScriptCat 脚本猫安装（国内推荐）](https://scriptcat.org/zh-CN/script-show-page/9844)**
+- 🔗 **[GitHub Raw 安装](https://raw.githubusercontent.com/SlackHan/chaoxing-helper/main/chaoxing-helper.user.js)**
 - ⚡ **[国内镜像加速安装](https://ghproxy.net/https://raw.githubusercontent.com/SlackHan/chaoxing-helper/main/chaoxing-helper.user.js)**
 
 ---
