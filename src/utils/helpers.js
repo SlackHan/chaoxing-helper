@@ -214,35 +214,23 @@ function decryptFontIfNeeded(doneCallback) {
                     }
                 }
 
-                const tasks = [];
-                const needFetchTypr = !(_w.Typr && _w.Typr.U);
-                if (needFetchTypr) {
-                    tasks.push(gmGet('https://static.muketool.com/scripts/cx/v2/js/Typr.min.js'));
-                    tasks.push(gmGet('https://static.muketool.com/scripts/cx/v2/js/Typr.U.min.js'));
-                }
-                if (!cxsecretMap) {
-                    tasks.push(gmGet('https://static.muketool.com/scripts/cx/v2/fonts/cxsecret.json'));
+                const TyprInstance = (typeof Typr !== 'undefined' && Typr && Typr.U)
+                    ? Typr
+                    : (_w.Typr && _w.Typr.U ? _w.Typr : null);
+                if (!TyprInstance) {
+                    finish();
+                    return;
                 }
 
-                const results = await Promise.all(tasks);
-                let resIdx = 0;
-                if (needFetchTypr) {
-                    const typrCode = results[resIdx++];
-                    const typrUCode = results[resIdx++];
-                    const T = new Function('window', typrCode + '\n; return Typr;')(_w);
-                    new Function('Typr', 'window', typrUCode + '\n; return Typr.U;')(T, _w);
-                    _w.Typr = T;
-                }
                 if (!cxsecretMap) {
-                    const mapJsonStr = results[resIdx++];
+                    const mapJsonStr = await gmGet('https://static.muketool.com/scripts/cx/v2/fonts/cxsecret.json');
                     cxsecretMap = JSON.parse(mapJsonStr);
                     try {
                         GM_setValue('unrival_cxsecret_map', mapJsonStr);
                     } catch (e) { }
                 }
 
-                const TyprInstance = _w.Typr;
-                if (!TyprInstance || !TyprInstance.U || !cxsecretMap) {
+                if (!cxsecretMap) {
                     finish();
                     return;
                 }
